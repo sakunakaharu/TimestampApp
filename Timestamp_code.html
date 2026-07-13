@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>実験タイムスタンプ</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 24px;
+      background: #f7f7f7;
+      color: #222;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .clock {
+      font-size: 32px;
+      font-weight: bold;
+      margin: 24px 0;
+      padding: 16px;
+      background: white;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    input {
+      flex: 1;
+      font-size: 18px;
+      padding: 12px;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+    }
+
+    button {
+      font-size: 18px;
+      padding: 14px 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .stamp-button {
+      width: 100%;
+      font-size: 24px;
+      padding: 22px;
+      margin-bottom: 12px;
+      background: #222;
+      color: white;
+    }
+
+    .save-button {
+      background: #ddd;
+    }
+
+    .clear-button {
+      background: #eee;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 24px;
+      border-collapse: collapse;
+      background: white;
+    }
+
+    th, td {
+      border-bottom: 1px solid #ddd;
+      padding: 10px;
+      text-align: left;
+    }
+
+    th {
+      background: #eee;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .actions button {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <h1>実験タイムスタンプ</h1>
+  <p>ボタンを押すと、現在時刻とメモを記録します。</p>
+
+  <div class="clock" id="clock"></div>
+
+  <div class="input-row">
+    <input id="memo" type="text" placeholder="メモ（任意）">
+  </div>
+
+  <button class="stamp-button" onclick="addTimestamp()">タイムスタンプを記録</button>
+
+  <div class="actions">
+    <button class="save-button" onclick="downloadCSV()">CSV保存</button>
+    <button class="clear-button" onclick="clearRecords()">全削除</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>No.</th>
+        <th>日時</th>
+        <th>メモ</th>
+      </tr>
+    </thead>
+    <tbody id="recordBody"></tbody>
+  </table>
+
+  <script>
+    let records = JSON.parse(localStorage.getItem("experimentTimestamps") || "[]");
+
+    function formatDate(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      const h = String(date.getHours()).padStart(2, "0");
+      const min = String(date.getMinutes()).padStart(2, "0");
+      const s = String(date.getSeconds()).padStart(2, "0");
+      const ms = String(date.getMilliseconds()).padStart(3, "0");
+
+      return `${y}/${m}/${d} ${h}:${min}:${s}.${ms}`;
+    }
+
+    function updateClock() {
+      document.getElementById("clock").textContent = formatDate(new Date());
+    }
+
+    setInterval(updateClock, 50);
+    updateClock();
+
+    function addTimestamp() {
+      const now = new Date();
+      const memo = document.getElementById("memo").value.trim();
+
+      records.push({
+        datetime: formatDate(now),
+        memo: memo
+      });
+
+      localStorage.setItem("experimentTimestamps", JSON.stringify(records));
+      document.getElementById("memo").value = "";
+      renderRecords();
+    }
+
+    function renderRecords() {
+      const body = document.getElementById("recordBody");
+      body.innerHTML = "";
+
+      records.forEach((record, index) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${index + 1}</td>
+          <td>${record.datetime}</td>
+          <td>${escapeHTML(record.memo)}</td>
+        `;
+        body.appendChild(row);
+      });
+    }
+
+    function escapeHTML(text) {
+      return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function csvEscape(value) {
+      const text = String(value ?? "");
+      return `"${text.replaceAll('"', '""')}"`;
+    }
+
+    function downloadCSV() {
+      if (records.length === 0) {
+        alert("記録がありません。");
+        return;
+      }
+
+      const rows = [
+        ["No.", "日時", "メモ"],
+        ...records.map((record, index) => [
+          index + 1,
+          record.datetime,
+          record.memo
+        ])
+      ];
+
+      const csv = "\uFEFF" + rows
+        .map(row => row.map(csvEscape).join(","))
+        .join("\r\n");
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      const now = new Date();
+      const filename =
+        "timestamp_" +
+        now.getFullYear() +
+        String(now.getMonth() + 1).padStart(2, "0") +
+        String(now.getDate()).padStart(2, "0") +
+        "_" +
+        String(now.getHours()).padStart(2, "0") +
+        String(now.getMinutes()).padStart(2, "0") +
+        ".csv";
+
+      link.href = url;
+      link.download = filename;
+      link.click();
+
+      URL.revokeObjectURL(url);
+    }
+
+    function clearRecords() {
+      if (!confirm("すべての記録を削除しますか？")) {
+        return;
+      }
+
+      records = [];
+      localStorage.removeItem("experimentTimestamps");
+      renderRecords();
+    }
+
+    document.getElementById("memo").addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        addTimestamp();
+      }
+    });
+
+    renderRecords();
+  </script>
+</body>
+</html>
